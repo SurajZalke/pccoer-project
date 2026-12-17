@@ -61,22 +61,24 @@ const collectKeys = (prefix: string): string[] => {
 const GROQ_KEYS  = collectKeys('VITE_GROQ_API_KEY');
 const GEMINI_KEYS = collectKeys('VITE_GEMINI_API_KEY');
 
-// Groq models to try in order — updated Oct 2026
-// Retired from free tier: llama-3.1-8b-instant (Aug 16), llama-3.3-70b-specdec (Aug 16),
-//   llama-4-scout (Jun 17), mistral-saba-24b (Jul 2025)
-// Currently active on free tier (Oct 2026):
+// Groq models to try in order.
+// Verified against GET https://api.groq.com/openai/v1/models (Dec 2026).
+// Note: qwen3.6-27b and llama-4-maverick are no longer served — use the
+// names returned by the models endpoint below.
 const GROQ_MODELS = [
-  'openai/gpt-oss-20b',                            // fastest, 1000 tok/s, free tier
-  'openai/gpt-oss-120b',                           // flagship open-weight, free tier
-  'meta-llama/llama-4-maverick-17b-128e-instruct', // Llama 4 Maverick — still on free tier
-  'qwen/qwen3.6-27b',                              // Qwen fallback — free tier
+  'openai/gpt-oss-120b',              // flagship open-weight, reliable
+  'openai/gpt-oss-20b',               // fastest, free tier
+  'qwen/qwen3.8-27b',                 // Qwen fallback
+  'openai/gpt-oss-safeguard-20b',     // safety-tuned fallback
 ];
 
-// Gemini models to try in order — updated Oct 2026
-// gemini-1.5-pro — 404 on v1beta free; gemini-2.5-flash — paid only
+// Gemini models to try in order.
+// Verified against GET /v1beta/models + generateContent (Dec 2026).
+// Note: gemini-1.5-flash / 2.5-flash are no longer available on v1beta.
 const GEMINI_MODELS = [
-  'gemini-1.5-flash',      // high quota, fast, widely available on free tier
-  'gemini-1.5-flash-8b',   // highest free quota
+  'gemini-flash-latest',              // alias → latest flash, high quota
+  'gemini-3.8-flash',
+  'gemini-flash-lite-latest',         // highest free quota
 ];
 
 // ==================== Per-Key Health State ====================

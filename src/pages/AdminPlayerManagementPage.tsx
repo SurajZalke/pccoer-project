@@ -494,7 +494,7 @@ const AdminPlayerManagementPage: React.FC = () => {
     if (allKeys.length === 0) throw new Error('No Gemini API key configured');
 
     // Models to try in order (fallback from newer to stable)
-    const models = ['gemini-1.5-flash', 'gemini-1.5-flash-8b', 'gemini-1.5-pro'];
+    const models = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
     const prompt = 'Extract all text from this image exactly as written.';
     const inlineData = { data: base64, mimeType: file.type as 'image/jpeg' | 'image/png' };
 
