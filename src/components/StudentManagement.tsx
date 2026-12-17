@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { addStudent, updateStudent, deleteStudent, getTopStudents } from '@/services/firebaseService';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import * as pdfjs from 'pdfjs-dist';
 import { GlobalWorkerOptions } from 'pdfjs-dist';
 import { TextItem } from 'pdfjs-dist/types/src/display/api';
 
-// PDF.js worker setup — use new URL() so Vite bundles the worker locally
+// PDF.js worker setup â€” use new URL() so Vite bundles the worker locally
 // and serves it from the same origin (avoids unpkg.com CORS blocks).
 if (!pdfjs.GlobalWorkerOptions.workerSrc) {
   GlobalWorkerOptions.workerSrc = new URL(
@@ -26,7 +26,11 @@ export const ADMIN_UID = 'Ch0V3K1ELxPZyZiC439DrCeAjnM2';
 
 interface BulkStudent {
   name: string;
-  rollNo: string;
+  rollNo: string;        // 4-digit e.g. "0272"
+  erpId: string;         // full e.g. "CO26PCR0272"
+  branchCode: string;    // "CO"
+  batch: string;         // "G1", "G2", etc.
+  srNo: number;
 }
 
 const generateBulkRollNo = (index: number): string => {
@@ -241,23 +245,14 @@ const StudentManagement: React.FC = () => {
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
-
     const { GoogleGenerativeAI } = await import('@google/generative-ai');
-    const geminiKeys: string[] = (() => {
-      try {
-        const raw = import.meta.env.VITE_GEMINI_KEYS || '';
-        if (raw.startsWith('[')) return JSON.parse(raw).filter(Boolean);
-        if (raw.trim()) return [raw.trim()];
-      } catch {}
-      return [];
-    })();
-    const apiKey = geminiKeys[0] || import.meta.env.VITE_GEMINI_API_KEY;
+    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
     const mimeType = file.type as 'image/jpeg' | 'image/png';
     const result = await model.generateContent([
       { inlineData: { data: base64, mimeType } },
-      'Extract all text from this image exactly as written.'
+      'Extract all text from this image exactly as written. Preserve numbers, PRN codes, and names.'
     ]);
     return result.response.text();
   };
@@ -267,6 +262,75 @@ const StudentManagement: React.FC = () => {
       setBulkFile(e.target.files[0]);
       setBulkPreview([]);
     }
+  };
+
+  /**
+   * Parse PCCOER Roll Call PDF text.
+   * Handles format:  {SrNo} {RollNo} {PRN: COyyPCRxxxx} {Student Name}
+   * Also handles batch labels: G1, G2, G3 etc. between rows.
+   */
+  const parsePCCOERRollCall = (text: string): BulkStudent[] => {
+    const students: BulkStudent[] = [];
+    // PRN regex: 2-letter branch + 2-digit year + PCR + 4 digits
+    const PRN_RE = /([A-Z]{2})(\d{2})PCR(\d{4})/g;
+
+    // Find all PRN occurrences and their positions
+    const lines = text.replace(/\r/g, '').split('\n').join(' ');
+
+    // Track current batch label
+    let currentBatch = '';
+    // Tokenise on whitespace, track batch labels (G1, G2, ... G9, G10 etc.)
+    const tokens = lines.split(/\s+/).filter(Boolean);
+
+    let i = 0;
+    while (i < tokens.length) {
+      const token = tokens[i];
+
+      // Detect batch label: G followed by 1-2 digits
+      if (/^G\d{1,2}$/.test(token)) {
+        currentBatch = token;
+        i++;
+        continue;
+      }
+
+      // Detect PRN: e.g. CO26PCR0272
+      const prnMatch = token.match(/^([A-Z]{2})(\d{2})PCR(\d{4})$/i);
+      if (prnMatch) {
+        const branchCode = prnMatch[1].toUpperCase();
+        const rollNo    = prnMatch[3];
+        const erpId     = token.toUpperCase();
+
+        // Collect name tokens after PRN until next PRN or batch label or serial number
+        const nameParts: string[] = [];
+        i++;
+        while (i < tokens.length) {
+          const t = tokens[i];
+          if (/^([A-Z]{2}\d{2}PCR\d{4})$/i.test(t)) break; // next PRN
+          if (/^G\d{1,2}$/.test(t)) break;                  // batch label
+          if (/^\d+$/.test(t) && Number(t) <= 1000) {       // serial number
+            // Check if followed by another serial or PRN
+            const next = tokens[i + 1] || '';
+            if (/^([A-Z]{2}\d{2}PCR\d{4})$/i.test(next) || /^\d+$/.test(next)) break;
+          }
+          // Filter out standalone numbers that are roll numbers (3-digit)
+          if (/^\d{1,3}$/.test(t)) { i++; continue; }
+          nameParts.push(t);
+          i++;
+        }
+
+        const name = nameParts.join(' ').trim();
+        if (name.length >= 3) {
+          // Try to get sr number by looking backward
+          const srNo = students.length + 1;
+          students.push({ name, rollNo, erpId, branchCode, batch: currentBatch, srNo });
+        }
+        continue;
+      }
+
+      i++;
+    }
+
+    return students;
   };
 
   const handleBulkExtract = async () => {
@@ -287,33 +351,47 @@ const StudentManagement: React.FC = () => {
         return;
       }
 
+      // Try direct PCCOER PRN parsing first
+      const directParsed = parsePCCOERRollCall(extractedText);
+      if (directParsed.length >= 3) {
+        setBulkPreview(directParsed);
+        // Auto-fill className from first entry branch if not set
+        if (!bulkClassName.trim() && directParsed[0]) {
+          setBulkClassName(directParsed[0].erpId.replace(/PCR\d+$/, ''));
+        }
+        toast({ title: 'Roll call parsed âœ“', description: `Found ${directParsed.length} students from PCCOER roll call.` });
+        return;
+      }
+
+      // Fallback: AI extraction for non-standard formats
       const { callAIAPI } = await import('@/services/aiProviderManager');
-      const prompt = `Extract student names from the following text. Return a JSON array:
-[
-  {"name": "Student Name"},
-  ...
-]
-Only include actual student/person names. Ignore headers, numbers that are standalone, roll numbers, marks, etc.
-Text: ${extractedText}`;
+      const prompt = `This is a PCCOER college roll call. Extract student data as JSON array.
+Each entry has PRN format like CO26PCR0272 and a student name.
+Return:
+[{"name":"Student Name","erpId":"CO26PCR0272","rollNo":"0272","branchCode":"CO","batch":"G1"},...]
+Text: ${extractedText.substring(0, 4000)}`;
 
       const response = await callAIAPI(prompt, 'auto');
       let jsonStr = response.text.trim();
       const match = jsonStr.match(/```json\n?([\s\S]*?)\n?```/);
       if (match) jsonStr = match[1];
-      else {
-        const first = jsonStr.indexOf('[');
-        const last = jsonStr.lastIndexOf(']');
-        if (first !== -1 && last !== -1) jsonStr = jsonStr.slice(first, last + 1);
-      }
-      const parsed: { name: string }[] = JSON.parse(jsonStr);
-      const preview: BulkStudent[] = parsed.map((item, index) => ({
-        name: item.name,
-        rollNo: generateBulkRollNo(index),
-      }));
+      else { const f = jsonStr.indexOf('['); const l = jsonStr.lastIndexOf(']'); if (f !== -1 && l !== -1) jsonStr = jsonStr.slice(f, l + 1); }
+
+      const parsed: Partial<BulkStudent>[] = JSON.parse(jsonStr);
+      const preview: BulkStudent[] = parsed
+        .filter(s => s.name && s.name.trim().length >= 3)
+        .map((s, idx) => ({
+          name: s.name!.trim(),
+          rollNo: s.rollNo || String(idx + 1).padStart(4, '0'),
+          erpId: s.erpId || '',
+          branchCode: s.branchCode || '',
+          batch: s.batch || '',
+          srNo: idx + 1,
+        }));
       setBulkPreview(preview);
       toast({ title: 'Extraction complete', description: `Found ${preview.length} students. Review and confirm.` });
     } catch (err: any) {
-      toast({ title: 'Extraction failed', description: err.message || 'Could not extract student names.', variant: 'destructive' });
+      toast({ title: 'Extraction failed', description: err.message || 'Could not extract student data.', variant: 'destructive' });
     } finally {
       setIsBulkProcessing(false);
     }
@@ -322,31 +400,64 @@ Text: ${extractedText}`;
   const handleBulkSave = async () => {
     if (bulkPreview.length === 0) return;
     if (!bulkClassName.trim()) {
-      toast({ title: 'Enter class name', description: 'Please provide a class/exam name for bulk students.', variant: 'destructive' });
+      toast({ title: 'Enter class name', description: 'Please provide a class/exam name.', variant: 'destructive' });
       return;
     }
     setIsBulkSaving(true);
     let successCount = 0;
     let failCount = 0;
-    for (const s of bulkPreview) {
-      const res = await addStudent({
-        name: s.name,
-        marks: 0,
-        examName: bulkClassName.trim(),
-        percentage: 0,
-        rank: null,
-        photoFile: null,
-        rollNo: s.rollNo,
-      });
-      if (res.success) successCount++;
-      else failCount++;
+    const className = bulkClassName.trim();
+
+    try {
+      // Write to Firebase Realtime DB: players/{className}/{rollNo}
+      const { getDatabase, ref: dbRef, set: dbSet, update: dbUpdate } = await import('firebase/database');
+      const { app: fbApp } = await import('@/lib/firebaseConfig');
+      const db = getDatabase(fbApp);
+
+      const playerUpdates: Record<string, any> = {};
+
+      for (const s of bulkPreview) {
+        // Build player record for quiz login
+        playerUpdates[`players/${className}/${s.rollNo}`] = {
+          name: s.name,
+          classId: className,
+          erpId: s.erpId || '',
+          branchCode: s.branchCode || '',
+          batch: s.batch || '',
+          mobile: '',
+          parentPhone: '',
+        };
+      }
+
+      // Write all player records in one batch
+      await dbUpdate(dbRef(db), playerUpdates);
+
+      // Also write to Firestore students collection (for leaderboards etc.)
+      for (const s of bulkPreview) {
+        const res = await addStudent({
+          name: s.name,
+          marks: 0,
+          examName: className,
+          percentage: 0,
+          rank: null,
+          photoFile: null,
+          rollNo: s.rollNo,
+        });
+        if (res.success) successCount++;
+        else failCount++;
+      }
+
+      setIsBulkSaving(false);
+      if (failCount === 0) {
+        toast({ title: 'âœ… Bulk upload complete', description: `${successCount} students added to class "${className}". They can now login with ERP ID.` });
+      } else {
+        toast({ title: 'Partial upload', description: `${successCount} added, ${failCount} failed.`, variant: 'destructive' });
+      }
+    } catch (err: any) {
+      setIsBulkSaving(false);
+      toast({ title: 'Upload failed', description: err.message || 'Could not save students.', variant: 'destructive' });
     }
-    setIsBulkSaving(false);
-    if (failCount === 0) {
-      toast({ title: 'Bulk upload complete', description: `${successCount} students added successfully.` });
-    } else {
-      toast({ title: 'Partial upload', description: `${successCount} added, ${failCount} failed.`, variant: 'destructive' });
-    }
+
     setBulkDialogOpen(false);
     setBulkFile(null);
     setBulkClassName('');
@@ -432,7 +543,7 @@ Text: ${extractedText}`;
               <Dialog open={classNameDialogOpen} onOpenChange={setClassNameDialogOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline" className="border-yellow-400 text-yellow-300 hover:bg-yellow-900/20">
-                    ✏️ Edit Class Name
+                    âœï¸ Edit Class Name
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[400px] bg-gray-900 border border-gray-700 text-white">
@@ -485,7 +596,7 @@ Text: ${extractedText}`;
               <Dialog open={bulkDialogOpen} onOpenChange={(open) => { setBulkDialogOpen(open); if (!open) { setBulkPreview([]); setBulkFile(null); setBulkClassName(''); } }}>
                 <DialogTrigger asChild>
                   <Button variant="outline" className="border-green-400 text-green-300 hover:bg-green-900/20">
-                    <Upload className="mr-2 h-4 w-4" /> 📁 Bulk Upload Students
+                    <Upload className="mr-2 h-4 w-4" /> ðŸ“ Bulk Upload Students
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[540px] bg-gray-900 border border-gray-700 text-white max-h-[90vh] overflow-y-auto">
@@ -524,14 +635,14 @@ Text: ${extractedText}`;
                     >
                       {isBulkProcessing ? (
                         <span className="flex items-center gap-2">
-                          <span className="animate-spin">⟳</span> Extracting...
+                          <span className="animate-spin">âŸ³</span> Extracting...
                         </span>
                       ) : 'Extract Student Names'}
                     </Button>
 
                     {bulkPreview.length > 0 && (
                       <div>
-                        <p className="text-green-400 text-sm mb-2 font-medium">Preview — {bulkPreview.length} students found:</p>
+                        <p className="text-green-400 text-sm mb-2 font-medium">Preview â€” {bulkPreview.length} students found:</p>
                         <div className="max-h-48 overflow-y-auto rounded border border-gray-700">
                           <Table>
                             <TableHeader className="bg-gray-800">
@@ -605,8 +716,8 @@ Text: ${extractedText}`;
                   <TableCell className="text-blue-200">{student.marks}</TableCell>
                   <TableCell className="text-blue-200">{student.examName}</TableCell>
                   <TableCell className="text-blue-200 font-medium">{student.percentage}%</TableCell>
-                  <TableCell className="text-green-300 text-xs">{student.phone || '—'}</TableCell>
-                  <TableCell className="text-green-300 text-xs">{student.parentPhone || '—'}</TableCell>
+                  <TableCell className="text-green-300 text-xs">{student.phone || 'â€”'}</TableCell>
+                  <TableCell className="text-green-300 text-xs">{student.parentPhone || 'â€”'}</TableCell>
                   <TableCell className="flex items-center space-x-2">
                     {isAdmin && (
                       <>
@@ -635,3 +746,4 @@ Text: ${extractedText}`;
 };
 
 export default StudentManagement;
+
