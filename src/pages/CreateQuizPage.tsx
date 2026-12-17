@@ -229,9 +229,9 @@ const CreateQuizPage: React.FC = () => {
     loadFolders();
   }, [currentUser?.uid]);
 
+  // Question generation is ALWAYS available — independent of aiExplanationEnabled.
+  // aiExplanationEnabled only controls explanation generation on save/game start.
   const generateQuestionsForTopic = async (topicToUse: string) => {
-    // Only auto-generate when AI explanation is enabled
-    if (!aiExplanationEnabled) return;
     if (!topicToUse || topicToUse.trim().length < 3) return;
     if (topicToUse.trim() === lastGeneratedTopic.trim()) return;
     setLastGeneratedTopic(topicToUse.trim());
@@ -239,12 +239,7 @@ const CreateQuizPage: React.FC = () => {
   };
 
   const handleTopicBlur = () => {
-    if (!topic || topic.trim().length < 3) {
-      setSuggestedQuestions([]);
-      setShowSuggestionsModal(false);
-      return;
-    }
-    generateQuestionsForTopic(topic);
+    // No auto-generate on blur — user clicks the button explicitly
   };
 
   useEffect(() => {
@@ -869,68 +864,58 @@ const CreateQuizPage: React.FC = () => {
                 <label className="block text-sm font-semibold mb-3 text-white flex items-center gap-2">
                   <Brain className="w-5 h-5 text-indigo-400" />
                   Topic
-                  {aiExplanationEnabled && (
-                    <span className="text-xs text-indigo-300">(AI generates questions on blur)</span>
-                  )}
+                  <span className="text-xs text-indigo-300 font-normal">Enter topic then click Generate ✨</span>
                 </label>
-                <div className="relative">
+                <div className="flex gap-2">
                   <Input
                     value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
-                    onBlur={handleTopicBlur}
-                    placeholder="e.g. Photosynthesis"
-                    className="pl-14 pr-14 rounded-2xl border-2 border-white/10 bg-white/5 text-white placeholder:text-white/40 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/20 transition-all h-14 shadow-lg"
+                    onChange={(e) => { setTopic(e.target.value); setSuggestedQuestions([]); setLastGeneratedTopic(''); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && topic.trim().length >= 3) { e.preventDefault(); generateQuestionsForTopic(topic); } }}
+                    placeholder="e.g. Photosynthesis, Newton's Laws…"
+                    className="flex-1 rounded-2xl border-2 border-white/10 bg-white/5 text-white placeholder:text-white/40 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/20 transition-all h-14 shadow-lg"
                   />
-                  {aiExplanationEnabled && loadingAiQuestions && (
-                    <AiLoader />
-                  )}
+                  {/* Always-visible Generate button — independent of AI explanation toggle */}
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => { setLastGeneratedTopic(''); generateQuestionsForTopic(topic); }}
+                    disabled={loadingAiQuestions || topic.trim().length < 3}
+                    className="h-14 px-5 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold shadow-lg disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap text-sm transition-all"
+                  >
+                    {loadingAiQuestions
+                      ? <><span className="animate-spin">⟳</span> Generating…</>
+                      : <><Sparkles className="w-4 h-4" /> Generate</>}
+                  </motion.button>
                 </div>
-                {aiExplanationEnabled && loadingAiQuestions && suggestedQuestions.length === 0 && (
+
+                {/* Loading indicator */}
+                {loadingAiQuestions && (
                   <motion.div
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4 }}
-                    className="mt-4 p-4 rounded-2xl bg-gradient-to-r from-indigo-900/60 to-purple-900/60 border border-indigo-500/20 text-white shadow-xl flex items-center gap-4"
+                    className="mt-3 p-3 rounded-2xl bg-indigo-900/50 border border-indigo-500/20 text-white flex items-center gap-3"
                   >
-                    <div className="w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg">
-                      <Brain className="w-6 h-6 text-white" />
-                    </div>
-                    <div>
-                      <div className="font-semibold">Generating questions with AI…</div>
-                      <div className="text-sm text-white/70">Analyzing topic · Synthesizing prompts · Finalizing questions</div>
+                    <Brain className="w-5 h-5 text-indigo-300 animate-pulse" />
+                    <div className="text-sm">
+                      <span className="font-semibold">Generating questions…</span>
+                      <span className="text-white/60 ml-2">Analyzing · Building options · Finalizing</span>
                     </div>
                   </motion.div>
                 )}
 
-                {aiExplanationEnabled && suggestedQuestions.length > 0 && !showSuggestionsModal && (
+                {/* View suggestions button */}
+                {suggestedQuestions.length > 0 && !showSuggestionsModal && (
                   <motion.button
                     initial={{ opacity: 0, y: 10, scale: 0.9 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    whileHover={{ scale: 1.05, y: -2 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => setShowSuggestionsModal(true)}
-                    className="mt-4 w-full py-4 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-600 hover:via-purple-600 hover:to-pink-600 text-white rounded-2xl font-bold shadow-lg shadow-indigo-500/30 transition-all flex items-center justify-center gap-3"
-                  >
-                    <Wand2 className="w-6 h-6" /> View {suggestedQuestions.length} AI Suggested Questions ✨
-                  </motion.button>
-                )}
-
-                {/* Manual Generate button — always shown when AI is on and topic is set */}
-                {aiExplanationEnabled && topic.trim().length >= 3 && !loadingAiQuestions && suggestedQuestions.length === 0 && (
-                  <motion.button
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    whileHover={{ scale: 1.03 }}
+                    whileHover={{ scale: 1.03, y: -2 }}
                     whileTap={{ scale: 0.97 }}
-                    onClick={() => { setLastGeneratedTopic(''); generateQuestionsForTopic(topic); }}
-                    className="mt-3 w-full py-3 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white rounded-2xl font-semibold shadow-md flex items-center justify-center gap-2 text-sm"
+                    onClick={() => setShowSuggestionsModal(true)}
+                    className="mt-3 w-full py-4 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-600 hover:via-purple-600 hover:to-pink-600 text-white rounded-2xl font-bold shadow-lg flex items-center justify-center gap-3"
                   >
-                    <Sparkles className="w-4 h-4" /> Generate Questions from Topic
+                    <Wand2 className="w-5 h-5" /> View {suggestedQuestions.length} AI Generated Questions ✨
                   </motion.button>
-                )}
-
-                {!aiExplanationEnabled && topic.trim().length >= 3 && (
-                  <p className="text-xs text-gray-400 mt-2 text-center">Enable AI Explanation from Dashboard to auto-generate questions from topic.</p>
                 )}
               </motion.div>
               <motion.div
