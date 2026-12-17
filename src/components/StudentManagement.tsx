@@ -38,6 +38,32 @@ const generateBulkRollNo = (index: number): string => {
   return `${year}${String(index + 1).padStart(3, '0')}`;
 };
 
+/**
+ * Parse a JSON array from AI output.
+ * Handles markdown code fences and repairs responses that were truncated
+ * mid-entry (e.g. by max-token limits) by dropping the trailing incomplete
+ * object and closing the array — so the complete entries are still recovered.
+ */
+const parseAiJsonArray = <T,>(raw: string): T[] => {
+  let s = raw.trim();
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) s = fence[1].trim();
+
+  const start = s.indexOf('[');
+  if (start === -1) throw new Error('No student list found in AI response');
+  s = s.slice(start);
+
+  // Clean parse first
+  try {
+    return JSON.parse(s) as T[];
+  } catch { /* fall through to repair */ }
+
+  // Repair a truncated array: keep up to the last complete object
+  const lastClose = s.lastIndexOf('}');
+  if (lastClose === -1) throw new Error('AI response contained no complete entries');
+  return JSON.parse(s.slice(0, lastClose + 1) + ']') as T[];
+};
+
 const StudentManagement: React.FC = () => {
   const { currentUser } = useAuth();
   const { toast } = useToast();
@@ -371,13 +397,8 @@ Return:
 [{"name":"Student Name","erpId":"CO26PCR0272","rollNo":"0272","branchCode":"CO","batch":"G1"},...]
 Text: ${extractedText.substring(0, 4000)}`;
 
-      const response = await callAIAPI(prompt, 'auto');
-      let jsonStr = response.text.trim();
-      const match = jsonStr.match(/```json\n?([\s\S]*?)\n?```/);
-      if (match) jsonStr = match[1];
-      else { const f = jsonStr.indexOf('['); const l = jsonStr.lastIndexOf(']'); if (f !== -1 && l !== -1) jsonStr = jsonStr.slice(f, l + 1); }
-
-      const parsed: Partial<BulkStudent>[] = JSON.parse(jsonStr);
+      const response = await callAIAPI(prompt, 'auto', false, 4096);
+      const parsed: Partial<BulkStudent>[] = parseAiJsonArray<Partial<BulkStudent>>(response.text);
       const preview: BulkStudent[] = parsed
         .filter(s => s.name && s.name.trim().length >= 3)
         .map((s, idx) => ({

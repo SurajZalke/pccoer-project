@@ -188,14 +188,16 @@ function nextHealthyGeminiKey(): { key: string; index: number } | null {
 
 export const callGroqAPI = async (
   prompt: string,
-  maxRetries = 3
+  maxRetries = 3,
+  maxTokens = 1024
 ): Promise<AIResponse> => {
-  return callGroqAPIWithHistory([{ role: 'user', content: prompt }], maxRetries);
+  return callGroqAPIWithHistory([{ role: 'user', content: prompt }], maxRetries, maxTokens);
 };
 
 export const callGroqAPIWithHistory = async (
   messages: ChatMessage[],
-  maxRetries = 3
+  maxRetries = 3,
+  maxTokens = 1024
 ): Promise<AIResponse> => {
   if (GROQ_KEYS.length === 0) throw new Error('No Groq API keys configured');
 
@@ -218,7 +220,7 @@ export const callGroqAPIWithHistory = async (
             model,
             messages,
             temperature: 0.7,
-            max_tokens: 1024,
+            max_tokens: maxTokens,
           }),
         });
 
@@ -272,7 +274,8 @@ export const callGroqAPIWithHistory = async (
 
 export const callGeminiAPI = async (
   prompt: string,
-  maxRetries = 3
+  maxRetries = 3,
+  maxTokens = 1024
 ): Promise<AIResponse> => {
   if (GEMINI_KEYS.length === 0) throw new Error('No Gemini API keys configured');
 
@@ -297,7 +300,7 @@ export const callGeminiAPI = async (
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.7,
-              maxOutputTokens: 1024,
+              maxOutputTokens: maxTokens,
             },
           }),
         });
@@ -363,7 +366,8 @@ export const callGeminiAPI = async (
 export const callAIAPI = async (
   prompt: string,
   preferredProvider: 'groq' | 'gemini' | 'auto' = 'auto',
-  useCache = true
+  useCache = true,
+  maxTokens = 1024
 ): Promise<AIResponse> => {
   if (useCache) {
     const cached = cacheGet(prompt);
@@ -372,7 +376,8 @@ export const callAIAPI = async (
 
   const result = await callAIAPIWithHistory(
     [{ role: 'user', content: prompt }],
-    preferredProvider
+    preferredProvider,
+    maxTokens
   );
 
   if (useCache) cacheSet(prompt, result);
@@ -385,7 +390,8 @@ export const callAIAPI = async (
  */
 export const callAIAPIWithHistory = async (
   messages: ChatMessage[],
-  preferredProvider: 'groq' | 'gemini' | 'auto' = 'auto'
+  preferredProvider: 'groq' | 'gemini' | 'auto' = 'auto',
+  maxTokens = 1024
 ): Promise<AIResponse> => {
   const errors: string[] = [];
 
@@ -404,7 +410,7 @@ export const callAIAPIWithHistory = async (
   for (const provider of order) {
     try {
       if (provider === 'groq') {
-        return await callGroqAPIWithHistory(messages);
+        return await callGroqAPIWithHistory(messages, 3, maxTokens);
       } else {
         // Flatten history to a single prompt for Gemini
         const systemMsg = messages.find(m => m.role === 'system')?.content || '';
@@ -413,7 +419,7 @@ export const callAIAPIWithHistory = async (
           .map(m => (m.role === 'user' ? `User: ${m.content}` : `Assistant: ${m.content}`))
           .join('\n\n');
         const fullPrompt = systemMsg ? `${systemMsg}\n\n${turns}` : turns;
-        return await callGeminiAPI(fullPrompt);
+        return await callGeminiAPI(fullPrompt, 3, maxTokens);
       }
     } catch (err: any) {
       errors.push(`${provider}: ${err.message}`);
