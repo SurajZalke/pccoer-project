@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import VIPAdminEntryAnimation from '@/components/VIPAdminEntryAnimation';
-import { VIP_ADMIN_ROLL, VIP_ADMIN_NAME, isVIPRoll, lookupPlayer, broadcastVIPJoin } from '@/utils/vipAdmin';
+import { VIP_ADMIN_ROLL, VIP_ADMIN_NAME, isVIPRoll, lookupPlayer, broadcastVIPJoin, parseERPId, isValidERPInput, BRANCH_MAP } from '@/utils/vipAdmin';
 import { AvatarSection } from '@/components/AvatarSection';
 import { Save } from 'lucide-react';
 const PlayerSetupPage: React.FC = () => {
@@ -19,7 +19,8 @@ const PlayerSetupPage: React.FC = () => {
   const [gameId, setGameId] = useState<string | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [classId, setClassId] = useState<string>('');
-  const [rollNo, setRollNo] = useState<string>('');
+  const [rollNo, setRollNo] = useState<string>('');   // extracted 4-digit roll
+  const [erpInput, setErpInput] = useState<string>(''); // what the user types
   const [playerName, setPlayerName] = useState<string>('');
   const [quizAudienceType, setQuizAudienceType] = useState<'college' | 'classes' | null>(null);
 
@@ -29,16 +30,17 @@ const PlayerSetupPage: React.FC = () => {
 
   // Detect VIP roll number as user types
   useEffect(() => {
-    if (isVIPRoll(rollNo)) {
+    const parsed = parseERPId(erpInput);
+    const extractedRoll = parsed?.rollNo || '';
+    if (isVIPRoll(extractedRoll)) {
       setIsVIP(true);
-      // Auto-select first avatar for VIP if none selected
-      if (!selectedAvatar && avatars.length > 0) {
-        setSelectedAvatar(avatars[0]);
-      }
+      setRollNo(extractedRoll);
+      if (!selectedAvatar && avatars.length > 0) setSelectedAvatar(avatars[0]);
     } else {
       setIsVIP(false);
+      if (parsed) setRollNo(parsed.rollNo);
     }
-  }, [rollNo]);
+  }, [erpInput]);
 
   useEffect(() => {
     const fetchGameData = async () => {
@@ -95,7 +97,7 @@ const PlayerSetupPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (rollNo && rollNo.length === 6) {
+    if (rollNo && (rollNo.length === 4 || rollNo.length === 6)) {
       fetchPlayerName(rollNo);
     } else {
       setPlayerName('');
@@ -104,7 +106,7 @@ const PlayerSetupPage: React.FC = () => {
   }, [rollNo, fetchPlayerName]);
 
   const handleSaveAvatar = async () => {
-    if (!gameId || !playerId || !selectedAvatar || !rollNo) {
+    if (!gameId || !playerId || !selectedAvatar || !erpInput) {
       toast({ title: "Error", description: "Missing information, or no avatar selected.", variant: "destructive" });
       return;
     }
@@ -121,7 +123,7 @@ const PlayerSetupPage: React.FC = () => {
       const gameSnapshot = await get(gameRef);
 
       if (gameSnapshot.exists()) {
-        const result = await fetchPlayerName(rollNo);
+        const result = await fetchPlayerName(rollNo || erpInput);
         if (!result) {
           toast({ title: "Error", description: "Roll number not found.", variant: "destructive" });
           return;
@@ -226,18 +228,18 @@ const PlayerSetupPage: React.FC = () => {
           {isVIP ? '🎯 Enter The Arena' : 'Enter Details & Select Avatar'}
         </h2>
 
-        {/* Roll number input */}
+        {/* ERP ID / Roll number input */}
         <div className="mb-4">
           <div className="relative">
             <Input
               type="text"
-              placeholder="Enter your 6-digit Roll Number"
-              value={rollNo}
+              placeholder="Enter ERP ID (e.g. CO26PCR0340)"
+              value={erpInput}
               onChange={(e) => {
-                const val = e.target.value.replace(/\D/g, '').substring(0, 6);
-                setRollNo(val);
+                const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 14);
+                setErpInput(val);
               }}
-              className={`w-full p-3 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all duration-300 shadow-md text-center text-xl tracking-widest ${
+              className={`w-full p-3 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all duration-300 shadow-md text-center text-lg tracking-widest ${
                 isVIP
                   ? 'border-2 border-yellow-400 bg-gradient-to-r from-yellow-900/40 to-purple-900/40 ring-2 ring-yellow-400/60 text-yellow-200'
                   : 'border border-gray-700 bg-gray-800 focus:ring-purple-500'
@@ -253,6 +255,18 @@ const PlayerSetupPage: React.FC = () => {
               </motion.div>
             )}
           </div>
+          {/* ERP parse hint */}
+          {erpInput.length >= 3 && (() => {
+            const p = parseERPId(erpInput);
+            if (!p) return <p className="text-red-400 text-xs text-center mt-1">Invalid format — use CO26PCR0340</p>;
+            if (isVIPRoll(p.rollNo)) return null; // VIP crown shown above
+            if (p.isERP) return (
+              <p className="text-green-400 text-xs text-center mt-1">
+                ✓ {p.branchName} · Roll {p.rollNo} · Year 20{p.year}
+              </p>
+            );
+            return null;
+          })()}
 
           {/* Player name display */}
           <AnimatePresence>

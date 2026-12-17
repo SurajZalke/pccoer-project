@@ -16,7 +16,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import PdfDownloadOverlay from '@/components/PdfDownloadOverlay';
 import VIPAdminEntryAnimation from '@/components/VIPAdminEntryAnimation';
-import { VIP_ADMIN_ROLL, isVIPRoll, lookupPlayer } from '@/utils/vipAdmin';
+import { VIP_ADMIN_ROLL, isVIPRoll, lookupPlayer, parseERPId, isValidERPInput, extractRollNo, BRANCH_MAP } from '@/utils/vipAdmin';
 import { Trophy, ChevronDown, ChevronUp } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -184,6 +184,7 @@ const PlayQuizPage: React.FC = () => {
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [rollNo, setRollNo] = useState('');
+  const [erpInput, setErpInput] = useState(''); // what the user types (ERP ID or plain roll)
   const [classId, setClassId] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
 
@@ -318,8 +319,9 @@ const PlayQuizPage: React.FC = () => {
   // ── Player setup ───────────────────────────────────────────────────────────
 
   const handlePlayerSetup = async () => {
-    if (rollNo.length !== 6 || !/^\d+$/.test(rollNo)) {
-      toast({ title: 'Error', description: 'Please enter a valid 6-digit roll number.', variant: 'destructive' });
+    const parsed = parseERPId(erpInput);
+    if (!parsed) {
+      toast({ title: 'Error', description: 'Enter your ERP ID (e.g. CO26PCR0340) or 4-digit roll number.', variant: 'destructive' });
       return;
     }
     if (!selectedAvatar) {
@@ -327,13 +329,15 @@ const PlayQuizPage: React.FC = () => {
       return;
     }
 
-    const playerInfo = await lookupPlayer(rollNo);
+    const extractedRoll = parsed.rollNo;
+    const playerInfo = await lookupPlayer(erpInput);
     if (!playerInfo?.name || !playerInfo?.classId) {
-      toast({ title: 'Error', description: 'Roll number not found. Please enter a valid 6-digit roll number.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'ERP ID not found. Please enter your correct ERP ID.', variant: 'destructive' });
       return;
     }
 
     const { name: fetchedName, classId: foundClassId } = playerInfo;
+    setRollNo(extractedRoll);
     setClassId(foundClassId);
     setNickname(fetchedName);
 
@@ -564,19 +568,28 @@ const PlayQuizPage: React.FC = () => {
             <div className="mb-4">
               <Input
                 type="text"
-                placeholder="Enter 6-digit Roll Number"
-                value={rollNo}
-                onChange={e => setRollNo(e.target.value)}
-                maxLength={6}
-                className={`w-full p-3 border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent shadow-md text-center text-xl tracking-widest ${
-                  rollNo === VIP_ADMIN_ROLL
+                placeholder="Enter ERP ID (e.g. CO26PCR0340)"
+                value={erpInput}
+                onChange={e => setErpInput(e.target.value.toUpperCase())}
+                maxLength={14}
+                className={`w-full p-3 border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent shadow-md text-center text-lg tracking-widest ${
+                  erpInput === VIP_ADMIN_ROLL || parseERPId(erpInput)?.rollNo === VIP_ADMIN_ROLL
                     ? 'border-yellow-400 bg-gradient-to-r from-yellow-900/60 to-purple-900/60 ring-2 ring-yellow-400 animate-pulse'
                     : 'border-gray-700 bg-gray-800 focus:ring-purple-500'
                 }`}
               />
-              {rollNo === VIP_ADMIN_ROLL && (
-                <p className="text-yellow-400 font-black text-sm mt-1 animate-pulse">👑 VIP Admin Detected! 👑</p>
-              )}
+              {/* ERP parse hint */}
+              {erpInput.length >= 3 && (() => {
+                const p = parseERPId(erpInput);
+                if (!p) return <p className="text-red-400 text-xs mt-1">Invalid format. Use CO26PCR0340</p>;
+                if (p.rollNo === VIP_ADMIN_ROLL) return <p className="text-yellow-400 font-black text-sm mt-1 animate-pulse">👑 VIP Admin Detected! 👑</p>;
+                if (p.isERP) return (
+                  <p className="text-green-400 text-xs mt-1">
+                    ✓ {p.branchName} · Roll {p.rollNo} · Year 20{p.year}
+                  </p>
+                );
+                return null;
+              })()}
             </div>
             <div className="mb-6 grid grid-cols-3 gap-2">
               {avatars.map((avatar, index) => (
@@ -595,7 +608,7 @@ const PlayQuizPage: React.FC = () => {
             </div>
             <Button
               onClick={handlePlayerSetup}
-              disabled={rollNo.length !== 6 || !/^\d+$/.test(rollNo) || !selectedAvatar}
+              disabled={!isValidERPInput(erpInput) || !selectedAvatar}
               className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium px-6 py-2 rounded-full shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Start Quiz

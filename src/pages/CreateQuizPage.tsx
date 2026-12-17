@@ -914,6 +914,24 @@ const CreateQuizPage: React.FC = () => {
                     <Wand2 className="w-6 h-6" /> View {suggestedQuestions.length} AI Suggested Questions ✨
                   </motion.button>
                 )}
+
+                {/* Manual Generate button — always shown when AI is on and topic is set */}
+                {aiExplanationEnabled && topic.trim().length >= 3 && !loadingAiQuestions && suggestedQuestions.length === 0 && (
+                  <motion.button
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => { setLastGeneratedTopic(''); generateQuestionsForTopic(topic); }}
+                    className="mt-3 w-full py-3 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white rounded-2xl font-semibold shadow-md flex items-center justify-center gap-2 text-sm"
+                  >
+                    <Sparkles className="w-4 h-4" /> Generate Questions from Topic
+                  </motion.button>
+                )}
+
+                {!aiExplanationEnabled && topic.trim().length >= 3 && (
+                  <p className="text-xs text-gray-400 mt-2 text-center">Enable AI Explanation from Dashboard to auto-generate questions from topic.</p>
+                )}
               </motion.div>
               <motion.div
                 initial={{ opacity: 0, x: -50 }}

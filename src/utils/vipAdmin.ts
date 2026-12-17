@@ -114,13 +114,19 @@ export const listenVIPJoin = (
 };
 
 /**
- * Looks up a roll number.
+ * Looks up a player by ERP ID (e.g. CO26PCR0340) or plain roll number.
  * For VIP roll, returns the hardcoded record without hitting the DB.
- * For all others, searches across all classes.
+ * For all others, extracts the 4-digit roll and searches across all classes.
  */
 export const lookupPlayer = async (
-  rollNo: string
+  input: string
 ): Promise<{ name: string; classId: string } | null> => {
+  // Parse ERP ID or plain roll
+  const parsed = parseERPId(input);
+  if (!parsed) return null;
+
+  const rollNo = parsed.rollNo;
+
   // VIP shortcut — never blocked by DB
   if (isVIPRoll(rollNo)) {
     return { name: VIP_ADMIN_NAME, classId: VIP_ADMIN_CLASS };
@@ -148,3 +154,115 @@ export const lookupPlayer = async (
     return null;
   }
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ERP ID Parser
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * PCCOER ERP ID format: {BranchCode}{YY}PCR{4-digit-roll}
+ * Examples:
+ *   CO26PCR0340  → branch CO (Computer),  roll 0340
+ *   IT26PCR0115  → branch IT (I.T.),       roll 0115
+ *   ME26PCR0022  → branch ME (Mechanical), roll 0022
+ *   CE26PCR0088  → branch CE (Civil),      roll 0088
+ *   EE26PCR0051  → branch EE (Electrical), roll 0051
+ *   EX26PCR0010  → branch EX (Electronics),roll 0010
+ *
+ * Also accepts plain 4-digit roll numbers (backward compatibility)
+ * and the legacy 6-digit admin roll (051107).
+ */
+
+export const BRANCH_MAP: Record<string, string> = {
+  CO:  'Computer Engineering',
+  IT:  'Information Technology',
+  ME:  'Mechanical Engineering',
+  CE:  'Civil Engineering',
+  EE:  'Electrical Engineering',
+  EX:  'Electronics Engineering',
+  CS:  'Computer Science',
+  AI:  'AI & Data Science',
+  ET:  'Electronics & Telecom',
+};
+
+export interface ParsedERPId {
+  /** Raw input as entered */
+  raw: string;
+  /** 4-digit roll number string e.g. "0340" */
+  rollNo: string;
+  /** Branch code e.g. "CO" */
+  branchCode: string;
+  /** Human-readable branch name */
+  branchName: string;
+  /** Year suffix e.g. "26" */
+  year: string;
+  /** True if input matched ERP format */
+  isERP: boolean;
+}
+
+/** ERP pattern: 2-letter branch + 2-digit year + PCR + 4 digits */
+const ERP_REGEX = /^([A-Z]{2})(\d{2})PCR(\d{4})$/i;
+
+/**
+ * Parse a full ERP ID or a plain roll number.
+ * Returns null only if input is completely unrecognisable.
+ */
+export function parseERPId(input: string): ParsedERPId | null {
+  const cleaned = input.trim().toUpperCase();
+  if (!cleaned) return null;
+
+  // 1. Full ERP ID: CO26PCR0340
+  const erpMatch = cleaned.match(ERP_REGEX);
+  if (erpMatch) {
+    const [, branchCode, year, rollNo] = erpMatch;
+    return {
+      raw: input,
+      rollNo,
+      branchCode,
+      branchName: BRANCH_MAP[branchCode] || `${branchCode} Branch`,
+      year,
+      isERP: true,
+    };
+  }
+
+  // 2. Plain 4-digit roll number (e.g. "0340")
+  if (/^\d{4}$/.test(cleaned)) {
+    return {
+      raw: input,
+      rollNo: cleaned,
+      branchCode: '',
+      branchName: '',
+      year: '',
+      isERP: false,
+    };
+  }
+
+  // 3. Legacy 6-digit admin roll (051107)
+  if (/^\d{6}$/.test(cleaned)) {
+    return {
+      raw: input,
+      rollNo: cleaned,
+      branchCode: '',
+      branchName: '',
+      year: '',
+      isERP: false,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Returns true if the input is a valid ERP ID or recognised roll number.
+ */
+export function isValidERPInput(input: string): boolean {
+  return parseERPId(input) !== null;
+}
+
+/**
+ * Extract just the roll number string from any ERP/roll input.
+ * Used as the DB key (players/{classId}/{rollNo}).
+ */
+export function extractRollNo(input: string): string | null {
+  return parseERPId(input)?.rollNo ?? null;
+}
