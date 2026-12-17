@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { scienceSubjects } from "@/utils/gameUtils";
+import { engineeringSubjects } from "@/utils/gameUtils";
 import { Plus, Minus, Smile, ArrowLeft, Sparkles, Brain, Zap, Lightbulb, Wand2, CheckCircle2, Rocket, Loader2, TrendingUp, ChevronRight, Image as ImageIcon } from "lucide-react";
 import Cropper from 'react-easy-crop';
 import { Slider } from '@/components/ui/slider';
@@ -847,7 +847,7 @@ const CreateQuizPage: React.FC = () => {
                     <SelectValue placeholder="Select subject" />
                   </SelectTrigger>
                   <SelectContent className="rounded-2xl bg-slate-800/98 backdrop-blur-xl border-white/10 text-white">
-                    {scienceSubjects.map(s => (
+                    {engineeringSubjects.map(s => (
                       <SelectItem key={s.name} value={s.name} className="hover:bg-blue-500/20 cursor-pointer">
                         {s.name}
                       </SelectItem>
@@ -932,8 +932,9 @@ const CreateQuizPage: React.FC = () => {
                     <SelectValue placeholder="Select grade" />
                   </SelectTrigger>
                   <SelectContent className="rounded-2xl bg-slate-800/98 backdrop-blur-xl border-white/10 text-white">
-                    <SelectItem value="11">11th</SelectItem>
-                    <SelectItem value="12">12th</SelectItem>
+                    {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map(d => (
+                      <SelectItem key={d} value={d}>Division {d}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </motion.div>

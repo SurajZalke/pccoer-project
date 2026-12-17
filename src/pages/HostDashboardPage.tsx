@@ -11,7 +11,7 @@ import Logo from "@/components/Logo";
 import QuizCard from "@/components/QuizCard";
 import { useGame } from "@/contexts/GameContext";
 import { Quiz, ScienceSubject } from "@/types";
-import { scienceSubjects } from "@/utils/gameUtils";
+import { engineeringSubjects } from "@/utils/gameUtils";
 import { useToast } from "@/components/ui/use-toast";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -89,7 +89,7 @@ const HostDashboardPage: React.FC = () => {
   const [selectedGrade, setSelectedGrade] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null);
-  const [expandedGrades, setExpandedGrades] = useState<Set<string>>(new Set(['11', '12']));
+  const [expandedGrades, setExpandedGrades] = useState<Set<string>>(new Set(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']));
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set());
   const [expandedTopics, setExpandedTopics] = useState<Set<string>>(new Set());
   // Sidebar folder selection: null = show recent quizzes, string = "grade|subject|topic" path
@@ -404,7 +404,7 @@ const HostDashboardPage: React.FC = () => {
   }, [currentUser?.uid]);
 
   useEffect(() => {
-    setSubjects(scienceSubjects);
+    setSubjects(engineeringSubjects);
     
     const loadQuizzes = async () => {
       try {
@@ -491,7 +491,7 @@ const HostDashboardPage: React.FC = () => {
         (quiz.subject && quiz.subject.toLowerCase() === selectedSubject.toLowerCase());
       
       const matchesGrade = selectedGrade === "all" || 
-        (quiz.grade && String(quiz.grade).replace(/[^\d]/g, '') === selectedGrade);
+        (quiz.grade && String(quiz.grade).replace(/[^0-9a-z]/gi, '').toUpperCase() === selectedGrade.replace(/[^0-9a-z]/gi, '').toUpperCase());
       
       return matchesSearch && matchesSubject && matchesGrade;
     } catch (error) {
@@ -1276,15 +1276,16 @@ const HostDashboardPage: React.FC = () => {
                         <SelectTrigger className="w-32 h-8 text-xs bg-white/5 border-white/10 text-white"><SelectValue placeholder="Subject" /></SelectTrigger>
                         <SelectContent className="bg-gray-900 border-white/10 text-white text-xs">
                           <SelectItem value="all">All Subjects</SelectItem>
-                          {subjects.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                          {subjects.map(s => <SelectItem key={s.id} value={s.name}>{s.name}</SelectItem>)}
                         </SelectContent>
                       </Select>
                       <Select value={selectedGrade} onValueChange={setSelectedGrade}>
                         <SelectTrigger className="w-24 h-8 text-xs bg-white/5 border-white/10 text-white"><SelectValue placeholder="Grade" /></SelectTrigger>
                         <SelectContent className="bg-gray-900 border-white/10 text-white text-xs">
                           <SelectItem value="all">All Grades</SelectItem>
-                          <SelectItem value="11">Grade 11</SelectItem>
-                          <SelectItem value="12">Grade 12</SelectItem>
+                          {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map(d => (
+                            <SelectItem key={d} value={d}>Division {d}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <Select value={sortBy} onValueChange={setSortBy as any}>

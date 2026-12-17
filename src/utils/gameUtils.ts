@@ -21,65 +21,26 @@ export const isValidGameCode = (code: string): boolean => {
   return code.length === 6;
 };
 
-// Science stream subjects
-export const scienceSubjects = [
-  {
-    id: "physics",
-    name: "Physics",
-    topics: [
-      { id: "mechanics", name: "Mechanics", quizCount: 12 },
-      { id: "electricity", name: "Electricity & Magnetism", quizCount: 10 },
-      { id: "optics", name: "Optics", quizCount: 10 },
-      { id: "modern_physics", name: "Modern Physics", quizCount: 14 },
-      { id: "thermodynamics", name: "Thermodynamics", quizCount: 10 },
-    ]
-  },
-  {
-    id: "chemistry",
-    name: "Chemistry",
-    topics: [
-      { id: "organic", name: "Organic Chemistry", quizCount: 15 },
-      { id: "inorganic", name: "Inorganic Chemistry", quizCount: 12 },
-      { id: "physical", name: "Physical Chemistry", quizCount: 11 },
-      { id: "analytical", name: "Analytical Chemistry", quizCount: 10 },
-    ]
-  },
-  {
-    id: "biology",
-    name: "Biology",
-    topics: [
-      { id: "botany", name: "Botany", quizCount: 14 },
-      { id: "zoology", name: "Zoology", quizCount: 16 },
-      { id: "human_physiology", name: "Human Physiology", quizCount: 12 },
-      { id: "genetics", name: "Genetics", quizCount: 10 },
-      { id: "ecology", name: "Ecology", quizCount: 10 },
-    ]
-  },
-  {
-    id: "mathematics",
-    name: "Mathematics",
-    topics: [
-      { id: "algebra", name: "Algebra", quizCount: 15 },
-      { id: "calculus", name: "Calculus", quizCount: 14 },
-      { id: "trigonometry", name: "Trigonometry", quizCount: 10 },
-      { id: "coordinate", name: "Coordinate Geometry", quizCount: 12 },
-      { id: "statistics", name: "Statistics & Probability", quizCount: 10 },
-    ]
-  },
-  {
-    id: "Marathi",
-    name: "मराठी",
-  },
-  {
-    id: "English",
-    name: "English",
-  },
+// First-year engineering (FE) subjects
+export const engineeringSubjects = [
+  { id: "engineering-mathematics", name: "Engineering Mathematics" },
+  { id: "engineering-physics", name: "Engineering Physics" },
+  { id: "engineering-chemistry", name: "Engineering Chemistry" },
+  { id: "basic-electrical-engineering", name: "Basic Electrical Engineering" },
+  { id: "engineering-graphics", name: "Engineering Graphics (EGA)" },
+  { id: "programming-problem-solving", name: "Programming & Problem Solving" },
+  { id: "basic-electronics-engineering", name: "Basic Electronics Engineering" },
+  { id: "engineering-mechanics", name: "Engineering Mechanics" },
+  { id: "iks", name: "Indian Knowledge System (IKS)" },
+  { id: "dtil", name: "Design Thinking & Innovation Lab (DTIL)" },
+  { id: "fce", name: "FCE" },
+  { id: "life-skills", name: "Life Skills" },
 ];
 
 export const gameUtils = {
   gradeLevels: [
-    'Grade 11',
-    'Grade 12',
+    'Division A', 'Division B', 'Division C', 'Division D', 'Division E',
+    'Division F', 'Division G', 'Division H', 'Division I', 'Division J',
   ],
 };
 

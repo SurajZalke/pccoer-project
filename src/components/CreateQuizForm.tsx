@@ -15,7 +15,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { scienceSubjects } from "@/utils/gameUtils";
+import { engineeringSubjects } from "@/utils/gameUtils";
 import { Plus, Minus, Smile, FolderPlus } from "lucide-react";
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { database } from "@/lib/firebaseConfig";
@@ -1410,7 +1410,7 @@ const CreateQuizForm: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   <SelectValue placeholder="Select Subject" />
                 </SelectTrigger>
                 <SelectContent className="dark:bg-gray-700 dark:border-gray-600">
-                  {scienceSubjects.map((sub) => (
+                  {engineeringSubjects.map((sub) => (
                     <SelectItem key={sub.id} value={sub.name}>{sub.name}</SelectItem>
                   ))}
                 </SelectContent>
@@ -1450,8 +1450,8 @@ const CreateQuizForm: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   <SelectValue placeholder="Select Grade" />
                 </SelectTrigger>
                 <SelectContent className="dark:bg-gray-700 dark:border-gray-600">
-                  {['11th', '12th'].map((g) => (
-                    <SelectItem key={g} value={g}>{g}</SelectItem>
+                  {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map((d) => (
+                    <SelectItem key={d} value={d}>Division {d}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

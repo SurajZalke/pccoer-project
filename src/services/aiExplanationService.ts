@@ -1,6 +1,7 @@
 // src/services/aiExplanationService.ts
 import { Question, PlayerAnswer } from '@/types';
 import { callAIAPI, getAPIStats } from '@/services/aiProviderManager';
+import { parseAiJsonArray } from '@/utils/parseAiJson';
 
 /* ------------------------------------------------------------------ */
 /* Type Definitions */
@@ -100,7 +101,7 @@ Example JSON format:
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
-      const response = await callAIAPI(prompt, 'auto');
+      const response = await callAIAPI(prompt, 'auto', false, 4096);
       const responseText = response.text.trim();
 
       try {
@@ -235,37 +236,30 @@ Ensure your response is ONLY the JSON array with no additional text.${batch > 0 
     
     for (let attempt = 0; attempt < MAX_RETRIES && !success; attempt++) {
       try {
-        const response = await callAIAPI(prompt, 'auto');
+        const response = await callAIAPI(prompt, 'auto', false, 4096);
         const responseText = response.text;
-        
-        // Try to parse the response as JSON
-        try {
-          // Extract JSON if it's wrapped in markdown code blocks or has extra text
-          const jsonMatch = responseText.match(/\[\s*\{.*\}\s*\]/s);
-          const jsonStr = jsonMatch ? jsonMatch[0] : responseText;
-          const questions = JSON.parse(jsonStr);
-          
-          if (Array.isArray(questions) && questions.length > 0) {
-            // Validate each question has required fields
-            const validQuestions = questions.filter(q => {
-              return q && q.text && Array.isArray(q.options) && 
-                     q.options.length > 0 && q.correctOption && 
-                     q.options.some(opt => opt && opt.id && opt.text);
-            });
-            
-            if (validQuestions.length > 0) {
-              batchQuestions = validQuestions;
-              success = true;
-              console.log(`✓ Batch ${batch + 1} generated using ${response.provider}`);
-            } else {
-              throw new Error('No valid questions in AI response');
-            }
+
+        // Parse tolerantly — recovers complete questions even if the model
+        // truncated the array or emitted a stray control character.
+        const questions: QuizQuestion[] = parseAiJsonArray<QuizQuestion>(responseText);
+
+        if (Array.isArray(questions) && questions.length > 0) {
+          // Validate each question has required fields
+          const validQuestions = questions.filter(q => {
+            return q && q.text && Array.isArray(q.options) &&
+                   q.options.length > 0 && q.correctOption &&
+                   q.options.some(opt => opt && opt.id && opt.text);
+          });
+
+          if (validQuestions.length > 0) {
+            batchQuestions = validQuestions;
+            success = true;
+            console.log(`✓ Batch ${batch + 1} generated using ${response.provider}`);
           } else {
-            throw new Error('Invalid response format from AI');
+            throw new Error('No valid questions in AI response');
           }
-        } catch (parseErr) {
-          console.error('Failed to parse AI response as JSON:', parseErr);
-          throw new Error('Failed to parse AI response as valid question format');
+        } else {
+          throw new Error('Invalid response format from AI');
         }
       } catch (err: any) {
         console.error(`Batch ${batch + 1}, Attempt ${attempt + 1} failed:`, err.message);

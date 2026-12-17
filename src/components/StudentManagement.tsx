@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from '@/components/ui/use-toast';
 import { Trash2, Edit, PlusCircle, Upload, FileText } from 'lucide-react';
 import { Student } from '@/types';
+import { parseAiJsonArray } from '@/utils/parseAiJson';
 import * as pdfjs from 'pdfjs-dist';
 import { GlobalWorkerOptions } from 'pdfjs-dist';
 import { TextItem } from 'pdfjs-dist/types/src/display/api';
@@ -36,32 +37,6 @@ interface BulkStudent {
 const generateBulkRollNo = (index: number): string => {
   const year = new Date().getFullYear();
   return `${year}${String(index + 1).padStart(3, '0')}`;
-};
-
-/**
- * Parse a JSON array from AI output.
- * Handles markdown code fences and repairs responses that were truncated
- * mid-entry (e.g. by max-token limits) by dropping the trailing incomplete
- * object and closing the array — so the complete entries are still recovered.
- */
-const parseAiJsonArray = <T,>(raw: string): T[] => {
-  let s = raw.trim();
-  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence) s = fence[1].trim();
-
-  const start = s.indexOf('[');
-  if (start === -1) throw new Error('No student list found in AI response');
-  s = s.slice(start);
-
-  // Clean parse first
-  try {
-    return JSON.parse(s) as T[];
-  } catch { /* fall through to repair */ }
-
-  // Repair a truncated array: keep up to the last complete object
-  const lastClose = s.lastIndexOf('}');
-  if (lastClose === -1) throw new Error('AI response contained no complete entries');
-  return JSON.parse(s.slice(0, lastClose + 1) + ']') as T[];
 };
 
 const StudentManagement: React.FC = () => {
