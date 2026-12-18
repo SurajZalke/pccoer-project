@@ -28,7 +28,7 @@ export const ADMIN_UID = 'Ch0V3K1ELxPZyZiC439DrCeAjnM2';
 interface BulkStudent {
   name: string;
   rollNo: string;        // 4-digit e.g. "0272"
-  erpId: string;         // full e.g. "CO26PCR0272"
+  erpId: string;         // full e.g. "CO26PCR0340"
   branchCode: string;    // "CO"
   batch: string;         // "G1", "G2", etc.
   srNo: number;
@@ -294,7 +294,7 @@ const StudentManagement: React.FC = () => {
         continue;
       }
 
-      // Detect PRN: e.g. CO26PCR0272
+      // Detect PRN: e.g. CO26PCR0340
       const prnMatch = token.match(/^([A-Z]{2})(\d{2})PCR(\d{4})$/i);
       if (prnMatch) {
         const branchCode = prnMatch[1].toUpperCase();
@@ -367,9 +367,9 @@ const StudentManagement: React.FC = () => {
       // Fallback: AI extraction for non-standard formats
       const { callAIAPI } = await import('@/services/aiProviderManager');
       const prompt = `This is a PCCOER college roll call. Extract student data as JSON array.
-Each entry has PRN format like CO26PCR0272 and a student name.
+Each entry has PRN format like CO26PCR0340 and a student name.
 Return:
-[{"name":"Student Name","erpId":"CO26PCR0272","rollNo":"0272","branchCode":"CO","batch":"G1"},...]
+[{"name":"Student Name","erpId":"CO26PCR0340","rollNo":"0272","branchCode":"CO","batch":"G1"},...]
 Text: ${extractedText.substring(0, 4000)}`;
 
       const response = await callAIAPI(prompt, 'auto', false, 4096);

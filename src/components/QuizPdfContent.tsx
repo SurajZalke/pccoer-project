@@ -59,7 +59,7 @@ const Header: React.FC<{ quiz: Quiz; hostName: string; today: string }> = ({ qui
       marginBottom: '8px',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-        <img src="/msplogo.jpg" alt="logo" style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} />
+        <img src="/pccoer-logo.webp" alt="logo" style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} />
         <div>
           <p style={{ margin: 0, color: '#fff', fontSize: '13pt', fontWeight: 'bold', lineHeight: 1.2 }}>
             PCCOER Education Platform

@@ -33,7 +33,7 @@ export const engineeringSubjects = [
   { id: "engineering-mechanics", name: "Engineering Mechanics" },
   { id: "iks", name: "Indian Knowledge System (IKS)" },
   { id: "dtil", name: "Design Thinking & Innovation Lab (DTIL)" },
-  { id: "fce", name: "FCE" },
+  { id: "fce", name: "Fundamental Computer Engineering (FCE)" },
   { id: "life-skills", name: "Life Skills" },
 ];
 

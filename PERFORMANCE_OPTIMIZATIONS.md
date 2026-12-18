@@ -38,7 +38,7 @@ Applied `loading="lazy"` and `decoding="async"` to:
 
 ### 5. **Add Width/Height Attributes**
 Added explicit dimensions to prevent layout shift:
-- `/msplogo.jpg`: 80×80px
+- `/pccoer-logo.webp`: 80×80px
 - `/developer.jpg`: 500×600px
 - Avatar images: 32×32px, 48×48px, etc.
 
@@ -66,7 +66,7 @@ Created `src/components/ImagePreloader.tsx`:
 - Can be mounted in App root
 
 **Mount in App.tsx** to preload:
-- /msplogo.jpg
+- /pccoer-logo.webp
 - /developer.jpg
 - /chemistry_teacher2.webp
 

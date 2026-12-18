@@ -17,7 +17,7 @@ const Logo: React.FC<LogoProps> = ({ size = "md", className = "" }) => {
     <div className={`flex flex-col ${className}`}>
       <div className="text-sm font-bold text-white mb-1">PCCOER Education Platform</div>
       <div className="flex items-center gap-2">
-        <img src="/msplogo.jpg" alt="PCCOER Education Platform Logo" className="h-12 w-12 object-contain" />
+        <img src="/pccoer-logo.webp" alt="PCCOER Education Platform Logo" className="h-12 w-12 object-contain" />
       </div>
     </div>
   );

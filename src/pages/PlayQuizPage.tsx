@@ -36,7 +36,7 @@ interface LeaderboardEntry {
 const LogoHeader: React.FC = () => (
   <div className="mb-6 flex flex-col items-center">
     <img
-      src="/msplogo.jpg"
+      src="/pccoer-logo.webp"
       alt="PCCOER Education Platform Logo"
       width={80}
       height={80}
@@ -329,15 +329,15 @@ const PlayQuizPage: React.FC = () => {
       return;
     }
 
-    const extractedRoll = parsed.rollNo;
     const playerInfo = await lookupPlayer(erpInput);
     if (!playerInfo?.name || !playerInfo?.classId) {
       toast({ title: 'Error', description: 'ERP ID not found. Please enter your correct ERP ID.', variant: 'destructive' });
       return;
     }
 
-    const { name: fetchedName, classId: foundClassId } = playerInfo;
-    setRollNo(extractedRoll);
+    // Use the exact DB key that matched (full PRN when players are PRN-keyed).
+    const { name: fetchedName, classId: foundClassId, rollNo: matchedRoll } = playerInfo;
+    setRollNo(matchedRoll);
     setClassId(foundClassId);
     setNickname(fetchedName);
 
@@ -350,11 +350,11 @@ const PlayQuizPage: React.FC = () => {
     if (result.success) {
       setPlayerId(result.playerId!);
       localStorage.setItem(`quiz_player_id_${paramId}`, result.playerId!);
-      localStorage.setItem(`quiz_roll_no_${paramId}`, rollNo);
+      localStorage.setItem(`quiz_roll_no_${paramId}`, matchedRoll);
       localStorage.setItem(`quiz_class_id_${paramId}`, foundClassId);
       localStorage.setItem(`quiz_avatar_${paramId}`, selectedAvatar);
 
-      if (isVIPRoll(rollNo) && !vipPlayShownRef.current) {
+      if (isVIPRoll(matchedRoll) && !vipPlayShownRef.current) {
         vipPlayShownRef.current = true;
         setShowVIPPlay(true);
       }
@@ -671,7 +671,7 @@ const PlayQuizPage: React.FC = () => {
     };
     const drawBrandHeader = (doc: jsPDF, PW: number, M: number, sub: string) => {
       doc.setFillColor(30, 27, 75); doc.rect(0, 0, PW, 30, 'F');
-      try { doc.addImage('/msplogo.jpg', 'JPEG', M, 3, 22, 22); } catch (_) {}
+      try { doc.addImage('/pccoer-logo.webp', 'JPEG', M, 3, 22, 22); } catch (_) {}
       doc.setTextColor(255, 255, 255); doc.setFontSize(14); doc.setFont('helvetica', 'bold');
       doc.text('PCCOER EDUCATION PLATFORM', PW / 2, 11, { align: 'center' });
       doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(199, 210, 254);

@@ -100,7 +100,7 @@ const QuizCard: React.FC<QuizCardProps> = ({
       // ── Header band ─────────────────────────────────────────────────────
       doc.setFillColor(30, 27, 75);
       doc.rect(0, 0, PW, 30, 'F');
-      try { doc.addImage('/msplogo.jpg', 'JPEG', M, 3, 22, 22); } catch (_) {}
+      try { doc.addImage('/pccoer-logo.webp', 'JPEG', M, 3, 22, 22); } catch (_) {}
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(14); doc.setFont('helvetica', 'bold');
       doc.text('PCCOER EDUCATION PLATFORM', PW / 2, 11, { align: 'center' });

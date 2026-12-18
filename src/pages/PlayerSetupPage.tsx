@@ -38,7 +38,9 @@ const PlayerSetupPage: React.FC = () => {
       if (!selectedAvatar && avatars.length > 0) setSelectedAvatar(avatars[0]);
     } else {
       setIsVIP(false);
-      if (parsed) setRollNo(parsed.rollNo);
+      // Use the full PRN as the DB key when an ERP ID is entered,
+      // otherwise fall back to the plain roll number.
+      if (parsed) setRollNo(parsed.isERP ? parsed.erpId : parsed.rollNo);
     }
   }, [erpInput]);
 
@@ -97,7 +99,7 @@ const PlayerSetupPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (rollNo && (rollNo.length === 4 || rollNo.length === 6)) {
+    if (rollNo && rollNo.length >= 4) {
       fetchPlayerName(rollNo);
     } else {
       setPlayerName('');

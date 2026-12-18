@@ -116,21 +116,23 @@ export const listenVIPJoin = (
 /**
  * Looks up a player by ERP ID (e.g. CO26PCR0340) or plain roll number.
  * For VIP roll, returns the hardcoded record without hitting the DB.
- * For all others, extracts the 4-digit roll and searches across all classes.
+ * Players may be keyed by their full PRN (CO26PCR0340) or by the 4-digit
+ * roll (0272); both are tried, most-specific first.
  */
 export const lookupPlayer = async (
   input: string
-): Promise<{ name: string; classId: string } | null> => {
+): Promise<{ name: string; classId: string; rollNo: string } | null> => {
   // Parse ERP ID or plain roll
   const parsed = parseERPId(input);
   if (!parsed) return null;
 
-  const rollNo = parsed.rollNo;
-
   // VIP shortcut — never blocked by DB
-  if (isVIPRoll(rollNo)) {
-    return { name: VIP_ADMIN_NAME, classId: VIP_ADMIN_CLASS };
+  if (isVIPRoll(parsed.rollNo)) {
+    return { name: VIP_ADMIN_NAME, classId: VIP_ADMIN_CLASS, rollNo: VIP_ADMIN_ROLL };
   }
+
+  // DB keys to try, most-specific first: full PRN (CO26PCR0340), then 4-digit roll (0272)
+  const keys = Array.from(new Set([parsed.erpId, parsed.rollNo].filter(Boolean)));
 
   try {
     const db = getDatabase(app);
@@ -140,11 +142,14 @@ export const lookupPlayer = async (
     if (snapshot.exists()) {
       const allClasses = snapshot.val();
       for (const cId in allClasses) {
-        if (allClasses[cId][rollNo]) {
-          return {
-            name: allClasses[cId][rollNo].name,
-            classId: cId,
-          };
+        for (const key of keys) {
+          if (allClasses[cId] && allClasses[cId][key]) {
+            return {
+              name: allClasses[cId][key].name,
+              classId: cId,
+              rollNo: key,
+            };
+          }
         }
       }
     }
@@ -188,6 +193,8 @@ export const BRANCH_MAP: Record<string, string> = {
 export interface ParsedERPId {
   /** Raw input as entered */
   raw: string;
+  /** Full ERP ID / PRN, e.g. "CO26PCR0340" (empty for plain roll numbers) */
+  erpId: string;
   /** 4-digit roll number string e.g. "0340" */
   rollNo: string;
   /** Branch code e.g. "CO" */
@@ -217,6 +224,7 @@ export function parseERPId(input: string): ParsedERPId | null {
     const [, branchCode, year, rollNo] = erpMatch;
     return {
       raw: input,
+      erpId: cleaned,
       rollNo,
       branchCode,
       branchName: BRANCH_MAP[branchCode] || `${branchCode} Branch`,
@@ -229,6 +237,7 @@ export function parseERPId(input: string): ParsedERPId | null {
   if (/^\d{4}$/.test(cleaned)) {
     return {
       raw: input,
+      erpId: '',
       rollNo: cleaned,
       branchCode: '',
       branchName: '',
@@ -241,6 +250,7 @@ export function parseERPId(input: string): ParsedERPId | null {
   if (/^\d{6}$/.test(cleaned)) {
     return {
       raw: input,
+      erpId: '',
       rollNo: cleaned,
       branchCode: '',
       branchName: '',

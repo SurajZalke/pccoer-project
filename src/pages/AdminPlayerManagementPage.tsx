@@ -18,6 +18,7 @@ import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { sendDirectMessage, sendFeeReminder, isBackendConfigured } from '@/services/whatsappWebService';
 import { VIP_ADMIN_ROLL, VIP_ADMIN_NAME, VIP_ADMIN_CLASS, ensureVIPPlayerExists } from '@/utils/vipAdmin';
+import { parseAiJsonArray } from '@/utils/parseAiJson';
 import PdfDownloadOverlay from '@/components/PdfDownloadOverlay';
 import OrbitBackground from '@/components/ui/OrbitBackground';
 
@@ -75,8 +76,49 @@ const generateUniqueRollNo = (usedRolls: Set<string>): string => {
   return roll;
 };
 
-// Valid roll number: exactly 6 digits
-const isValidRollNo = (rollNo: string): boolean => /^\d{6}$/.test(rollNo);
+// A player's roll number is their PCCOER PRN / ERP ID, e.g. CO26PCR0340.
+const PRN_RE = /^([A-Z]{2})(\d{2})PCR(\d{4})$/i;
+const isPRN = (value: string): boolean => PRN_RE.test(value.trim());
+
+// Valid roll number: a PCCOER PRN (CO26PCR0340) or a plain 6-digit number.
+const isValidRollNo = (rollNo: string): boolean => isPRN(rollNo) || /^\d{6}$/.test(rollNo);
+
+// Parse a PCCOER roll-call sheet into { name, prn } pairs.
+// Row format: [Gx] CO26PCR0340  Student Name  ... (repeats down the sheet)
+const parsePCCOERRollCall = (text: string): { name: string; prn: string }[] => {
+  const tokens = text.replace(/\r/g, '').split(/\s+/).filter(Boolean);
+  const found: { name: string; prn: string }[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const token = tokens[i];
+    if (!PRN_RE.test(token)) { i++; continue; }
+    const prn = token.toUpperCase();
+    const nameParts: string[] = [];
+    i++;
+    while (i < tokens.length) {
+      const t = tokens[i];
+      if (PRN_RE.test(t)) break;                 // next student's PRN
+      if (/^G\d{1,2}$/.test(t)) break;           // batch label (G1, G2…)
+      if (/^\d+$/.test(t) && Number(t) <= 1000) {
+        const next = tokens[i + 1] || '';
+        if (PRN_RE.test(next) || /^\d+$/.test(next)) break; // serial number
+      }
+      if (/^\d{1,3}$/.test(t)) { i++; continue; } // stray digit
+      nameParts.push(t);
+      i++;
+    }
+    const name = nameParts.join(' ').trim();
+    if (name.length >= 3) found.push({ name, prn });
+  }
+  return found;
+};
+
+// The live `classes` node rejects writes from this account (PERMISSION_DENIED).
+// It is only a convenience marker, so a failure here must never break a real save.
+const safeSetClassMarker = async (db: ReturnType<typeof getDatabase>, classId: string, value: any = true) => {
+  try { await set(ref(db, `classes/${classId}`), value); }
+  catch (err) { console.warn('[classes] marker write skipped for', classId, err); }
+};
 
 const AdminPlayerManagementPage: React.FC = () => {
   const { toast } = useToast();
@@ -148,7 +190,7 @@ const AdminPlayerManagementPage: React.FC = () => {
       doc.setFillColor(30, 27, 75); // indigo-900
       doc.rect(0, 0, PW, 30, 'F');
 
-      try { doc.addImage('/msplogo.jpg', 'JPEG', M, 4, 20, 20); } catch (_) {}
+      try { doc.addImage('/pccoer-logo.webp', 'JPEG', M, 4, 20, 20); } catch (_) {}
 
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(14);
@@ -301,8 +343,7 @@ const AdminPlayerManagementPage: React.FC = () => {
       await set(playerRef, { name: newPlayer.name, classId: newPlayer.classId, mobile: newPlayer.mobile || '', parentPhone: newPlayer.parentPhone || '', feeAmount: newPlayer.feeAmount || '', feeDueDate: newPlayer.feeDueDate || '', feePaid: newPlayer.feePaid || false });
 
       // Also add the classId to the 'classes' node if it doesn't exist
-      const classRef = ref(db, `classes/${newPlayer.classId}`);
-      await set(classRef, true); // Set to true or any value to indicate existence
+      await safeSetClassMarker(db, newPlayer.classId);
 
 
       setNewPlayer({ rollNo: '', name: '', classId: '', mobile: '', parentPhone: '', feeAmount: '', feeDueDate: '', feePaid: false });
@@ -349,13 +390,12 @@ const AdminPlayerManagementPage: React.FC = () => {
 
         // Update class entry if classId changed
         if (classIdChanged) {
-          const newClassRef = ref(db, `classes/${editingPlayer.classId}`);
-          await set(newClassRef, true);
+          await safeSetClassMarker(db, editingPlayer.classId);
           // Optionally, check if old class is empty and remove it
           const oldClassPlayersRef = ref(db, `players/${editingPlayer.originalClassId}`);
           const oldClassSnapshot = await get(oldClassPlayersRef);
           if (oldClassSnapshot.exists() && Object.keys(oldClassSnapshot.val()).length === 0) {
-            await set(ref(db, `classes/${editingPlayer.originalClassId}`), null);
+            await safeSetClassMarker(db, editingPlayer.originalClassId, null);
           }
         }
       } else {
@@ -440,8 +480,8 @@ const AdminPlayerManagementPage: React.FC = () => {
         await set(ref(db, `players/${renameTargetClass.trim()}/${p.rollNo}`), null);
       }
       await set(ref(db, `players/${renameTargetClass.trim()}`), null);
-      await set(ref(db, `classes/${renameTargetClass.trim()}`), null);
-      await set(ref(db, `classes/${renameNewClass.trim()}`), true);
+      await safeSetClassMarker(db, renameTargetClass.trim(), null);
+      await safeSetClassMarker(db, renameNewClass.trim());
       toast({ title: 'Class renamed', description: `"${renameTargetClass}" → "${renameNewClass}" (${classPlayers.length} players moved)` });
       setRenameDialogOpen(false); setRenameTargetClass(''); setRenameNewClass('');
       setRefreshPlayers(p => !p);
@@ -644,42 +684,49 @@ const AdminPlayerManagementPage: React.FC = () => {
       else if (bulkFile.type.startsWith('image/')) text = await extractTextFromImage(bulkFile);
       else { toast({ title: 'Unsupported file', description: 'Use PDF, PNG, or JPG.', variant: 'destructive' }); return; }
 
-      const { callAIAPI } = await import('@/services/aiProviderManager');
-      const prompt = `Extract student data from the text. Return ONLY a JSON array with no extra text:
-[{"name":"Student Name","rollNo":"","mobile":"+91XXXXXXXXXX","parentPhone":"+91XXXXXXXXXX"},...]
+      // A PCCOER roll-call sheet lists the PRN before each name, so we can parse it
+      // deterministically. Only fall back to AI when the sheet is not recognised.
+      const direct = parsePCCOERRollCall(text);
+
+      let preview: BulkPlayer[];
+
+      if (direct.length >= 3) {
+        // Roll No = the student's PRN / ERP ID (e.g. CO26PCR0340)
+        preview = direct.map(({ name, prn }) => ({ name, rollNo: prn, mobile: '', parentPhone: '' }));
+      } else {
+        const { callAIAPI } = await import('@/services/aiProviderManager');
+        const prompt = `Extract student data from the text. Return ONLY a JSON array with no extra text:
+[{"name":"Student Name","rollNo":"CO26PCR0340","mobile":"+91XXXXXXXXXX","parentPhone":"+91XXXXXXXXXX"},...]
 Rules:
 - "name": real student name only, ignore headers/column titles.
-- "rollNo": 6-digit number if present next to the name, else "".
+- "rollNo": the student's PCCOER PRN / ERP ID (e.g. CO26PCR0340) if present next to the name, else "".
 - "mobile": student mobile number if present (keep country code like +91), else "".
 - "parentPhone": parent mobile number if present, else "".
 - Include every student row. Do not skip any.
 Text: ${text.substring(0, 5000)}`;
-      const response = await callAIAPI(prompt, 'auto');
-      let jsonStr = response.text.trim();
-      const fence = jsonStr.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-      if (fence) jsonStr = fence[1];
-      else { const f = jsonStr.indexOf('['), l = jsonStr.lastIndexOf(']'); if (f !== -1 && l > f) jsonStr = jsonStr.slice(f, l + 1); }
-      const parsed: { name: string; rollNo?: string; mobile?: string; parentPhone?: string }[] = JSON.parse(jsonStr);
+        const response = await callAIAPI(prompt, 'auto', false, 4096);
+        const parsed = parseAiJsonArray<{ name: string; rollNo?: string; mobile?: string; parentPhone?: string }>(response.text);
 
-      // Collect all existing roll numbers from Firebase to avoid collisions
-      const db = getDatabase(app);
-      const existingSnap = await get(ref(db, 'players'));
-      const usedRolls = new Set<string>();
-      if (existingSnap.exists()) {
-        const allClasses = existingSnap.val() as Record<string, Record<string, any>>;
-        for (const cls of Object.values(allClasses)) {
-          for (const roll of Object.keys(cls)) usedRolls.add(roll);
+        // Collect all existing roll numbers from Firebase to avoid collisions
+        const db = getDatabase(app);
+        const existingSnap = await get(ref(db, 'players'));
+        const usedRolls = new Set<string>();
+        if (existingSnap.exists()) {
+          const allClasses = existingSnap.val() as Record<string, Record<string, any>>;
+          for (const cls of Object.values(allClasses)) {
+            for (const roll of Object.keys(cls)) usedRolls.add(roll);
+          }
         }
+
+        preview = parsed.map((item) => {
+          const candidate = (item.rollNo || '').trim().toUpperCase();
+          const rollNo = candidate && isValidRollNo(candidate) && !usedRolls.has(candidate)
+            ? (usedRolls.add(candidate), candidate)
+            : generateUniqueRollNo(usedRolls);
+          return { name: item.name, rollNo, mobile: item.mobile || '', parentPhone: item.parentPhone || '' };
+        });
       }
 
-      const preview: BulkPlayer[] = parsed.map((item) => ({
-        name: item.name,
-        rollNo: (item.rollNo && /^\d{6}$/.test(item.rollNo) && !usedRolls.has(item.rollNo))
-          ? (() => { usedRolls.add(item.rollNo!); return item.rollNo!; })()
-          : generateUniqueRollNo(usedRolls),
-        mobile: item.mobile || '',
-        parentPhone: item.parentPhone || '',
-      }));
       setBulkPreview(preview);
       toast({ title: 'Extraction done', description: `Found ${preview.length} students. Review and confirm.` });
     } catch (err: any) {
@@ -694,12 +741,15 @@ Text: ${text.substring(0, 5000)}`;
     let ok = 0, fail = 0;
     try {
       const db = getDatabase(app);
-      await set(ref(db, `classes/${bulkClassId.trim()}`), true);
+      const classId = bulkClassId.trim();
+      // The `classes` node is only a convenience marker. If the live rules deny
+      // this write it must NOT abort the real save below (was PERMISSION_DENIED).
+      await safeSetClassMarker(db, classId);
       for (const p of bulkPreview) {
         try {
-          await set(ref(db, `players/${bulkClassId.trim()}/${p.rollNo}`), {
+          await set(ref(db, `players/${classId}/${p.rollNo}`), {
             name: p.name,
-            classId: bulkClassId.trim(),
+            classId,
             mobile: p.mobile || '',
             parentPhone: p.parentPhone || '',
             feeAmount: '',
@@ -723,7 +773,7 @@ Text: ${text.substring(0, 5000)}`;
     try {
       const db = getDatabase(app);
       await set(ref(db, `players/${classId}`), null);
-      await set(ref(db, `classes/${classId}`), null);
+      await safeSetClassMarker(db, classId, null);
       toast({ title: 'Class deleted', description: `All students in "${classId}" have been removed.` });
       setRefreshPlayers(p => !p);
     } catch (err: any) {
@@ -860,7 +910,7 @@ Text: ${text.substring(0, 5000)}`;
               <FileText className="h-5 w-5 text-green-400" /> Bulk Upload Students
             </DialogTitle>
             <DialogDescription className="text-gray-400">
-              Upload a PDF or image containing a student name list. AI will extract names and auto-assign roll numbers.
+              Upload a PDF or image containing a student list. Each student's PRN (e.g. CO26PCR0340) is used as their Roll No.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -899,7 +949,7 @@ Text: ${text.substring(0, 5000)}`;
                       <TableRow>
                         <TableHead className="text-gray-300">#</TableHead>
                         <TableHead className="text-gray-300">Name</TableHead>
-                        <TableHead className="text-gray-300">Roll No</TableHead>
+                        <TableHead className="text-gray-300">PRN / Roll No</TableHead>
                         <TableHead className="text-gray-300">Student Mobile</TableHead>
                         <TableHead className="text-gray-300">Parent Mobile</TableHead>
                       </TableRow>

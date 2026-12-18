@@ -338,7 +338,7 @@ export const GameResultsDocument: React.FC<GameResultsPDFProps> = ({
         {/* ── Header ── */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Image src="/msplogo.jpg" style={styles.logo} />
+            <Image src="/pccoer-logo.webp" style={styles.logo} />
             <View>
               <Text style={styles.headerTitle}>PCCOER Education Platform</Text>
               <Text style={styles.headerSubtitle}>Game Results Report  ·  Digras</Text>

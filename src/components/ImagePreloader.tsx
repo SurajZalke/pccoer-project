@@ -12,7 +12,7 @@ interface ImagePreloaderProps {
 
 export const ImagePreloader: React.FC<ImagePreloaderProps> = ({ 
   images = [
-    '/msplogo.jpg',
+    '/pccoer-logo.webp',
     '/developer.jpg',
     '/chemistry_teacher2.webp',
   ] 

@@ -114,7 +114,7 @@ const StudentAIAnalysis: React.FC<StudentAIAnalysisProps> = ({ specificResults, 
       doc.setFillColor(30, 27, 75); // indigo-900
       doc.rect(0, 0, PW, 30, 'F');
 
-      try { doc.addImage('/msplogo.jpg', 'JPEG', M, 4, 20, 20); } catch (_) {}
+      try { doc.addImage('/pccoer-logo.webp', 'JPEG', M, 4, 20, 20); } catch (_) {}
 
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(14);
